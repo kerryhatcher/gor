@@ -23,7 +23,7 @@ pub fn run(cmd: ConfigCommand, hostname: Option<&str>) -> anyhow::Result<()> {
                     if let Some(s) = value.as_str() {
                         println!("{s}");
                     } else {
-                        let yaml = serde_yaml_ng::to_string(value).unwrap_or_default();
+                        let yaml = yaml_serde::to_string(value).unwrap_or_default();
                         print!("{yaml}");
                     }
                 }
@@ -38,7 +38,7 @@ pub fn run(cmd: ConfigCommand, hostname: Option<&str>) -> anyhow::Result<()> {
             config::set(
                 &mut config,
                 &key,
-                serde_yaml_ng::Value::String(value.clone()),
+                yaml_serde::Value::String(value.clone()),
                 hostname,
             );
             config::save(&config)?;
@@ -63,13 +63,13 @@ fn print_config(config: &GorConfig, hostname: Option<&str>) {
             if host_config.is_empty() {
                 println!("# No host-scoped config for '{h}'");
             } else {
-                let wrapper = serde_yaml_ng::Value::Mapping(
+                let wrapper = yaml_serde::Value::Mapping(
                     host_config
                         .iter()
-                        .map(|(k, v)| (serde_yaml_ng::Value::String(k.clone()), v.clone()))
+                        .map(|(k, v)| (yaml_serde::Value::String(k.clone()), v.clone()))
                         .collect(),
                 );
-                let yaml = serde_yaml_ng::to_string(&wrapper).unwrap_or_default();
+                let yaml = yaml_serde::to_string(&wrapper).unwrap_or_default();
                 print!("{yaml}");
             }
         } else {
@@ -80,7 +80,7 @@ fn print_config(config: &GorConfig, hostname: Option<&str>) {
         if config.global.is_empty() && config.hosts.is_empty() {
             println!("# No configuration set");
         } else {
-            let yaml = serde_yaml_ng::to_string(config).unwrap_or_default();
+            let yaml = yaml_serde::to_string(config).unwrap_or_default();
             print!("{yaml}");
         }
     }
@@ -102,7 +102,7 @@ mod tests {
         let mut config = GorConfig::default();
         config.global.insert(
             "editor".to_string(),
-            serde_yaml_ng::Value::String("vim".to_string()),
+            yaml_serde::Value::String("vim".to_string()),
         );
         print_config(&config, None);
     }
@@ -114,7 +114,7 @@ mod tests {
             "github.com".to_string(),
             std::collections::BTreeMap::from([(
                 "editor".to_string(),
-                serde_yaml_ng::Value::String("code".to_string()),
+                yaml_serde::Value::String("code".to_string()),
             )]),
         );
         print_config(&config, Some("github.com"));

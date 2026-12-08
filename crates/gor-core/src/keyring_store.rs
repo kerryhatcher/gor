@@ -83,7 +83,7 @@ fn load_hosts() -> Result<HostsFile, GorError> {
     if contents.trim().is_empty() {
         return Ok(HostsFile::default());
     }
-    serde_yaml_ng::from_str(&contents).map_err(|e| {
+    yaml_serde::from_str(&contents).map_err(|e| {
         GorError::Keyring(format!(
             "failed to parse hosts file {path}: {e}",
             path = path.display()
@@ -98,7 +98,7 @@ fn save_hosts(hosts: &HostsFile) -> Result<(), GorError> {
         std::fs::create_dir_all(parent)
             .map_err(|e| GorError::Keyring(format!("failed to create config directory: {e}")))?;
     }
-    let yaml = serde_yaml_ng::to_string(hosts)
+    let yaml = yaml_serde::to_string(hosts)
         .map_err(|e| GorError::Keyring(format!("failed to serialize hosts file: {e}")))?;
     std::fs::write(&path, &yaml).map_err(|e| {
         GorError::Keyring(format!(

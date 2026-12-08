@@ -12,10 +12,10 @@ use std::path::PathBuf;
 pub struct GorConfig {
     /// Global config keys (editor, browser, pager, git_protocol, prompt).
     #[serde(flatten)]
-    pub global: BTreeMap<String, serde_yaml_ng::Value>,
+    pub global: BTreeMap<String, yaml_serde::Value>,
     /// Host-scoped configuration overrides.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    pub hosts: BTreeMap<String, BTreeMap<String, serde_yaml_ng::Value>>,
+    pub hosts: BTreeMap<String, BTreeMap<String, yaml_serde::Value>>,
 }
 
 /// Supported top-level config keys and their validation rules.
@@ -48,7 +48,7 @@ pub fn load() -> Result<GorConfig, ConfigError> {
     if contents.trim().is_empty() {
         return Ok(GorConfig::default());
     }
-    serde_yaml_ng::from_str(&contents).map_err(|e| ConfigError::Parse { path, source: e })
+    yaml_serde::from_str(&contents).map_err(|e| ConfigError::Parse { path, source: e })
 }
 
 /// Save the config to disk, creating parent directories and setting mode 0600.
@@ -64,8 +64,7 @@ pub fn save(config: &GorConfig) -> Result<(), ConfigError> {
             source: e,
         })?;
     }
-    let yaml =
-        serde_yaml_ng::to_string(config).map_err(|e| ConfigError::Serialize { source: e })?;
+    let yaml = yaml_serde::to_string(config).map_err(|e| ConfigError::Serialize { source: e })?;
     std::fs::write(&path, &yaml).map_err(|e| ConfigError::Write {
         path: path.clone(),
         source: e,
@@ -106,7 +105,7 @@ pub fn get<'a>(
     config: &'a GorConfig,
     key: &str,
     host: Option<&str>,
-) -> Option<&'a serde_yaml_ng::Value> {
+) -> Option<&'a yaml_serde::Value> {
     if let Some(h) = host
         && let Some(host_config) = config.hosts.get(h)
         && let Some(value) = host_config.get(key)
@@ -117,7 +116,7 @@ pub fn get<'a>(
 }
 
 /// Set a config value. If `host` is provided, sets it under `hosts.<host>.<key>`.
-pub fn set(config: &mut GorConfig, key: &str, value: serde_yaml_ng::Value, host: Option<&str>) {
+pub fn set(config: &mut GorConfig, key: &str, value: yaml_serde::Value, host: Option<&str>) {
     if let Some(h) = host {
         config
             .hosts
@@ -169,7 +168,7 @@ pub enum ConfigError {
         /// Path to the config file.
         path: PathBuf,
         /// Underlying YAML parse error.
-        source: serde_yaml_ng::Error,
+        source: yaml_serde::Error,
     },
     /// Failed to write the config file.
     #[error("failed to write config file {path}: {source}")]
@@ -183,7 +182,7 @@ pub enum ConfigError {
     #[error("failed to serialize config: {source}")]
     Serialize {
         /// Underlying YAML serialization error.
-        source: serde_yaml_ng::Error,
+        source: yaml_serde::Error,
     },
 }
 
@@ -203,7 +202,7 @@ mod tests {
         let mut config = GorConfig::default();
         config.global.insert(
             "editor".to_string(),
-            serde_yaml_ng::Value::String("vim".to_string()),
+            yaml_serde::Value::String("vim".to_string()),
         );
         let value = get(&config, "editor", None);
         assert_eq!(value.and_then(|v| v.as_str()), Some("vim"));
@@ -214,7 +213,7 @@ mod tests {
         let mut config = GorConfig::default();
         config.global.insert(
             "editor".to_string(),
-            serde_yaml_ng::Value::String("vim".to_string()),
+            yaml_serde::Value::String("vim".to_string()),
         );
         // No host override — should fall back to global.
         let value = get(&config, "editor", Some("github.com"));
@@ -226,13 +225,13 @@ mod tests {
         let mut config = GorConfig::default();
         config.global.insert(
             "editor".to_string(),
-            serde_yaml_ng::Value::String("vim".to_string()),
+            yaml_serde::Value::String("vim".to_string()),
         );
         config.hosts.insert(
             "github.com".to_string(),
             BTreeMap::from([(
                 "editor".to_string(),
-                serde_yaml_ng::Value::String("code".to_string()),
+                yaml_serde::Value::String("code".to_string()),
             )]),
         );
         let value = get(&config, "editor", Some("github.com"));
@@ -245,7 +244,7 @@ mod tests {
         set(
             &mut config,
             "editor",
-            serde_yaml_ng::Value::String("vim".to_string()),
+            yaml_serde::Value::String("vim".to_string()),
             None,
         );
         assert_eq!(
@@ -260,7 +259,7 @@ mod tests {
         set(
             &mut config,
             "editor",
-            serde_yaml_ng::Value::String("code".to_string()),
+            yaml_serde::Value::String("code".to_string()),
             Some("github.com"),
         );
         assert_eq!(

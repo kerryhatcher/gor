@@ -77,14 +77,13 @@ fn set(name: &str, command: &[String]) -> anyhow::Result<()> {
         .unwrap_or_default();
 
     aliases.insert(
-        serde_yaml_ng::Value::String(name.to_string()),
-        serde_yaml_ng::Value::String(cmd_str.clone()),
+        yaml_serde::Value::String(name.to_string()),
+        yaml_serde::Value::String(cmd_str.clone()),
     );
 
-    config.global.insert(
-        "aliases".to_string(),
-        serde_yaml_ng::Value::Mapping(aliases),
-    );
+    config
+        .global
+        .insert("aliases".to_string(), yaml_serde::Value::Mapping(aliases));
 
     config::save(&config).context("failed to save config")?;
 
@@ -112,7 +111,7 @@ fn delete(name: &str) -> anyhow::Result<()> {
         return Ok(());
     };
 
-    let key = serde_yaml_ng::Value::String(name.to_string());
+    let key = yaml_serde::Value::String(name.to_string());
     if !aliases.contains_key(&key) {
         println!("Alias '{name}' not found.");
         return Ok(());
@@ -120,10 +119,9 @@ fn delete(name: &str) -> anyhow::Result<()> {
 
     aliases.remove(&key);
 
-    config.global.insert(
-        "aliases".to_string(),
-        serde_yaml_ng::Value::Mapping(aliases),
-    );
+    config
+        .global
+        .insert("aliases".to_string(), yaml_serde::Value::Mapping(aliases));
 
     config::save(&config).context("failed to save config")?;
 

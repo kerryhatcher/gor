@@ -23,8 +23,8 @@
 
 ### Phase 1 — Workspace Restructuring
 - Root `Cargo.toml` is a pure workspace with `members = ["crates/*"]`
-- `crates/gor-core/` — library (`name = "gor_core"`), keeps: `reqwest`, `serde`, `serde_json`, `serde_yaml_ng`, `keyring` (optional), `thiserror`, `dirs`, `gix`, `tracing`
-- `crates/gor/` — binary (`name = "gor"`), depends on `gor-core`, keeps: `clap`, `clap_complete`, `anyhow`, `miette`, `tracing-subscriber`, `indicatif`, `console`, `gix`, `serde_yaml_ng`, `dirs`
+- `crates/gor-core/` — library (`name = "gor_core"`), keeps: `reqwest`, `serde`, `serde_json`, `yaml_serde`, `keyring` (optional), `thiserror`, `dirs`, `gix`, `tracing`
+- `crates/gor/` — binary (`name = "gor"`), depends on `gor-core`, keeps: `clap`, `clap_complete`, `anyhow`, `miette`, `tracing-subscriber`, `indicatif`, `console`, `gix`, `yaml_serde`, `dirs`
 - All imports updated: core files use `gor_core::` prefix, `output.rs` → `render.rs`
 - **Commit:** `26e8b18` — `build: split workspace into gor-core + gor crates`
 
