@@ -129,6 +129,8 @@ pub fn parse_repo_spec(input: &str) -> Result<RepoSplit, GorError> {
 
 /// Detect the repository from the current directory's git remote.
 ///
+/// Only available with the `git` feature.
+///
 /// Opens the git repository by discovering from the current directory,
 /// finds the `origin` remote (or the first available remote), and parses
 /// its URL to extract the owner and repository name.
@@ -142,11 +144,15 @@ pub fn parse_repo_spec(input: &str) -> Result<RepoSplit, GorError> {
 /// # Examples
 ///
 /// ```no_run
+/// # #[cfg(feature = "git")]
+/// # {
 /// use gor_core::repository::detect_remote;
 ///
-/// // This will return None if not in a git repo with a GitHub remote
+/// // Returns None if not in a git repo with a GitHub remote
 /// let result = detect_remote();
+/// # }
 /// ```
+#[cfg(feature = "git")]
 #[must_use]
 pub fn detect_remote() -> Option<RepoSplit> {
     let repo = gix::discover(std::env::current_dir().ok()?).ok()?;
@@ -261,6 +267,7 @@ mod tests {
         assert_eq!(spec.repo, "my.repo");
     }
 
+    #[cfg(feature = "git")]
     #[test]
     fn detect_remote_no_git_repo() {
         // When not in a git repo, detect_remote should return None

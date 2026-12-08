@@ -3,6 +3,14 @@
 //! Provides typed operations, client infrastructure, and domain models
 //! for the GitHub REST API. Used by the `gor` CLI binary and available
 //! as a reusable library for other Rust applications.
+//!
+//! ## Feature flags
+//!
+//! - `git` — `repository::detect_remote` reads the current directory's git
+//!   remote through `gix`. Off by default.
+//! - `keyring` — store tokens in the OS keyring, falling back to
+//!   `~/.config/gor/hosts.yml`. Off by default; without it tokens live only in
+//!   `hosts.yml` (mode 0600).
 
 #![deny(missing_docs)]
 #![deny(unsafe_code)]

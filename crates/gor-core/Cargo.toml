@@ -18,7 +18,11 @@ name = "gor_core"
 workspace = true
 
 [features]
+# Off by default so library consumers stay lightweight.
 default = []
+# Repository detection from the local git remote (pulls in gix).
+git = ["dep:gix"]
+# OS keyring token storage (falls back to hosts.yml).
 keyring = ["dep:keyring"]
 
 [dependencies]
@@ -28,6 +32,6 @@ serde_json = { workspace = true }
 serde_yaml_ng = { workspace = true }
 thiserror = { workspace = true }
 dirs = { workspace = true }
-gix = { workspace = true }
+gix = { workspace = true, optional = true }
 tracing = { workspace = true }
 keyring = { workspace = true, optional = true }
