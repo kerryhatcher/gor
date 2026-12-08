@@ -514,8 +514,8 @@ fn repo_create(
         let dest_dir = std::path::PathBuf::from(name);
         eprintln!("Cloning into '{}'...", dest_dir.display());
 
-        let url =
-            gix::url::parse(clone_url.as_bytes().into()).context("failed to parse clone URL")?;
+        let url = gix::url::parse(gix::bstr::BStr::new(clone_url.as_bytes()))
+            .context("failed to parse clone URL")?;
         let mut prepare_fetch =
             gix::prepare_clone(url, &dest_dir).context("failed to prepare clone")?;
         let (mut prepare_checkout, _outcome) = prepare_fetch
@@ -601,8 +601,8 @@ fn repo_fork(
         let dest_dir = std::path::PathBuf::from(repo_name);
         eprintln!("Cloning into '{}'...", dest_dir.display());
 
-        let url =
-            gix::url::parse(clone_url.as_bytes().into()).context("failed to parse clone URL")?;
+        let url = gix::url::parse(gix::bstr::BStr::new(clone_url.as_bytes()))
+            .context("failed to parse clone URL")?;
         let mut prepare_fetch =
             gix::prepare_clone(url, &dest_dir).context("failed to prepare clone")?;
         let (mut prepare_checkout, _outcome) = prepare_fetch

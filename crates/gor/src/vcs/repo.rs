@@ -96,7 +96,7 @@ impl GitRepo {
         let upstream = self
             .repo
             .branch_remote_tracking_ref_name(
-                reference.inner.name.as_ref(),
+                reference.inner().name.as_ref(),
                 gix::remote::Direction::Fetch,
             )
             .and_then(Result::ok)

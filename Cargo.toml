@@ -5,7 +5,7 @@ resolver = "2"
 [workspace.package]
 version = "0.2.0"
 edition = "2024"
-rust-version = "1.86"
+rust-version = "1.95"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/kerryhatcher/gor"
 documentation = "https://docs.rs/gor-cli"
@@ -21,7 +21,7 @@ serde_yaml_ng = "0.10"
 keyring = { version = "3", features = ["apple-native", "windows-native", "sync-secret-service"] }
 thiserror = "2"
 dirs = "5"
-gix = { version = "0.85", default-features = false, features = ["basic", "sha1", "blocking-http-transport-reqwest-rust-tls", "worktree-mutation", "status"] }
+gix = { version = "0.91", default-features = false, features = ["basic", "sha1", "blocking-http-transport-reqwest-rust-tls", "worktree-mutation", "status"] }
 anyhow = "1"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }

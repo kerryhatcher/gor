@@ -159,10 +159,10 @@ jobs:
           toolchain: stable
 
       - name: Install MSRV toolchain
-        run: rustup toolchain install 1.86.0 --profile minimal --no-self-update
+        run: rustup toolchain install 1.95.0 --profile minimal --no-self-update
 
       - name: Check with MSRV
-        run: cargo +1.86.0 check --locked --all-features
+        run: cargo +1.95.0 check --locked --all-features
 
   trivy:
     name: Trivy scan

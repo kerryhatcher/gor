@@ -159,9 +159,10 @@ pub fn detect_remote() -> Option<RepoSplit> {
 
     // Try to find "origin" first, then fall back to the first available remote
     let remote = repo.find_remote("origin").ok().or_else(|| {
+        use gix::bstr::ByteSlice;
         let names: Vec<_> = repo.remote_names().into_iter().collect();
-        let first_name = names.first()?.clone();
-        repo.find_remote(first_name.as_ref()).ok()
+        let first_name = names.first()?;
+        repo.find_remote(first_name.as_bstr()).ok()
     })?;
 
     let url = remote.url(gix::remote::Direction::Fetch)?;
