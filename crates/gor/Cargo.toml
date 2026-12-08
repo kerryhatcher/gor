@@ -27,7 +27,7 @@ default = []
 keyring = ["gor-core/keyring"]
 
 [dependencies]
-gor-core = { path = "../gor-core" }
+gor-core = { version = "0.2.0", path = "../gor-core" }
 clap = { workspace = true }
 clap_complete = { workspace = true }
 reqwest = { workspace = true }
