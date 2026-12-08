@@ -8,7 +8,7 @@ use thiserror::Error;
 /// Top-level error type for all `gor` operations.
 ///
 /// Each variant corresponds to a distinct failure mode. Library code
-/// returns these errors; command code wraps them with [`anyhow`].
+/// returns these errors; command code wraps them with `anyhow`.
 #[derive(Error, Debug)]
 #[non_exhaustive]
 pub enum GorError {
