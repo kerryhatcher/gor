@@ -1509,7 +1509,7 @@ dependencies = [
 
 [[package]]
 name = "gor-cli"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "clap",
@@ -1524,13 +1524,14 @@ dependencies = [
  "serde",
  "serde_json",
  "serde_yaml_ng",
+ "thiserror 2.0.18",
  "tracing",
  "tracing-subscriber",
 ]
 
 [[package]]
 name = "gor-core"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "dirs",
  "gix",

@@ -40,5 +40,6 @@ tracing-subscriber = { workspace = true }
 indicatif = { workspace = true }
 console = { workspace = true }
 gix = { workspace = true }
+thiserror = { workspace = true }
 serde_yaml_ng = { workspace = true }
 dirs = { workspace = true }

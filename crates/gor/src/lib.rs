@@ -31,6 +31,7 @@
 pub mod cli;
 pub mod cmd;
 pub mod render;
+pub mod vcs;
 
 use clap::Parser;
 use cli::Args;
