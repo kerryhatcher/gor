@@ -50,6 +50,13 @@
 
 ---
 
+### Merge, CI, and feature ports (latest)
+- Merged `origin/main` into `pr3-work`. Main's gix VCS module now lives at `crates/gor/src/vcs/` (bin crate keeps `gix`). Main's old handoff is at `docs/handoff-gor-status.md`.
+- CI fixes: broken `anyhow` doc link in `gor-core` errors; `gor-cli` pins the `gor-core` path dep with a version (no wildcard for cargo-deny); lockfile bumped for h2, rustls, tokio, url, faster-hex, and others; unused `miette`, `indicatif`, `console` removed.
+- `gor-core` feature `git` (off by default) gates `gix` and `repository::detect_remote`. The `gor` bin enables it. `gor-core` with no features has no gix, clap, indicatif, console, anyhow, or miette in its normal dependency tree.
+- `gor-core` feature `keyring`: tokens go to the OS keyring (service `gor`, account = host) and fall back to `hosts.yml`. Existing `hosts.yml` tokens keep working.
+- `gor_core::auth::store`: `Token` (redacted `Debug`), `stored_token`, `StoredLogin`, `stored_logins`.
+
 ## What Remains
 
 ### Phase 3c–3d — 7 domains still to convert
