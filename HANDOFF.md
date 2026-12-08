@@ -1,230 +1,258 @@
-# Handoff: `gor status` via gix (gitoxide)
+# Handoff: gor-core Library Split (Issue #2)
 
-## Context
+## Project Overview
 
-This worktree is a branch (`feat/jj-lib-integration`) off `main` for adding
-git CLI capabilities to `gor` using **`gix` (gitoxide)** — already a
-dependency — as the VCS engine.
+**Goal:** Split the single-crate `gor` CLI into a Cargo workspace with:
+- **`gor-core`** — reusable library crate with typed GitHub API operations, models, and infrastructure
+- **`gor`** — thin CLI binary for argument parsing, rendering, and dispatching to `gor-core`
 
-The goal is to make `gor` a drop-in replacement for common `git` commands
-while remaining a pure-Rust, no-OpenSSL, no-`git`-binary CLI. We start with
-`gor status` as the first integration.
+**Binary:** `gor` (unchanged)  
+**Package names:** `gor-cli` (crates.io), `gor-core` (new)  
+**Branch:** `refactor/split-core-library`  
+**Draft PR:** [#3](https://github.com/kerryhatcher/gor/pull/3)  
+**Issue:** [#2](https://github.com/kerryhatcher/gor/issues/2) — full design spec
 
-## Design Decision
+---
 
-We use **`gix` directly** rather than wrapping `jj-lib`. Rationale:
+## What's Been Done
 
-- `gix` is already a dependency (no new transitives, no compile-time cost)
-- Fully synchronous — no tokio runtime, no async-to-sync bridge
-- No `.jj/` directory written to user repos
-- Git's index-based status is fast (lstat caching, not full tree walk)
-- `gix` 0.85 is mature and the gitoxide project is well-established
+### Phase 0 — Setup
+- Branch `refactor/split-core-library` created and pushed
+- Draft PR opened, linked to issue #2
+- Design spec at `docs/superpowers/specs/2026-07-20-core-library-split-design.md`
 
-See `docs/research/research-gix-for-gor.md` for full capability mapping.
+### Phase 1 — Workspace Restructuring
+- Root `Cargo.toml` is a pure workspace with `members = ["crates/*"]`
+- `crates/gor-core/` — library (`name = "gor_core"`), keeps: `reqwest`, `serde`, `serde_json`, `yaml_serde`, `keyring` (optional), `thiserror`, `dirs`, `gix`, `tracing`
+- `crates/gor/` — binary (`name = "gor"`), depends on `gor-core`, keeps: `clap`, `clap_complete`, `anyhow`, `miette`, `tracing-subscriber`, `indicatif`, `console`, `gix`, `yaml_serde`, `dirs`
+- All imports updated: core files use `gor_core::` prefix, `output.rs` → `render.rs`
+- **Commit:** `26e8b18` — `build: split workspace into gor-core + gor crates`
 
-**`jj-lib` is deferred** — it would only be added later if a specific
-command genuinely needs its rewrite/sequencer engine (e.g., `gor rebase`).
+### Phase 2 — Label Template
+- `crates/gor-core/src/label.rs` — typed `Label` struct (`#[non_exhaustive]` + capture-rest `extra`), `Label::list/create/update/delete/clone_from` ops
+- `crates/gor-core/src/util.rs` — `urlencode_label_name` helper
+- CLI handler thinned to args → op → render pattern
+- **Tests:** 49 gor-core unit tests + 120 gor unit tests
+- **Commit:** `793f733` — `refactor(label): extract typed ops into gor-core`
 
-## Reference Documents
+### Phase 3a–3b — 8 More Domains Converted
 
-| Document | Location | Contents |
-|---|---|---|
-| gix-for-gor research | `docs/research/research-gix-for-gor.md` | Full capability mapping, API reference, gix-vs-jj-lib comparison |
-| gor status spec | `docs/issues/status.md` | Full story for `gor status`: acceptance criteria, CLI design, output formats, implementation architecture, testing strategy |
+| Domain | Core Module | CLI Handler | Commit |
+|--------|------------|-------------|--------|
+| **cache** | `crates/gor-core/src/cache.rs` | `crates/gor/src/cmd/cache.rs` | `02de2b3` |
+| **org** | `crates/gor-core/src/org.rs` | `crates/gor/src/cmd/org.rs` | `02de2b3` |
+| **secret** | `crates/gor-core/src/secret.rs` | `crates/gor/src/cmd/secret.rs` | `4621f83` |
+| **variable** | `crates/gor-core/src/variable.rs` | `crates/gor/src/cmd/variable.rs` | `4621f83` |
+| **project** | `crates/gor-core/src/project.rs` | `crates/gor/src/cmd/project.rs` | `0b409e2` |
+| **keys** | `crates/gor-core/src/keys.rs` | `crates/gor/src/cmd/keys.rs` | `27f90b9` |
+| **search** | `crates/gor-core/src/search.rs` | `crates/gor/src/cmd/search.rs` | `27f90b9` |
+| **workflow** | `crates/gor-core/src/workflow.rs` | `crates/gor/src/cmd/workflow.rs` | `27f90b9` |
 
-## High-Level Implementation Plan
+---
 
-### Phase 0: VCS module scaffold (no new dependencies)
+### Merge, CI, and feature ports (latest)
+- Merged `origin/main` into `pr3-work`. Main's gix VCS module now lives at `crates/gor/src/vcs/` (bin crate keeps `gix`). Main's old handoff is at `docs/handoff-gor-status.md`.
+- CI fixes: broken `anyhow` doc link in `gor-core` errors; `gor-cli` pins the `gor-core` path dep with a version (no wildcard for cargo-deny); lockfile bumped for h2, rustls, tokio, url, faster-hex, and others; unused `miette`, `indicatif`, `console` removed.
+- `gor-core` feature `git` (off by default) gates `gix` and `repository::detect_remote`. The `gor` bin enables it. `gor-core` with no features has no gix, clap, indicatif, console, anyhow, or miette in its normal dependency tree.
+- `gor-core` feature `keyring`: tokens go to the OS keyring (service `gor`, account = host) and fall back to `hosts.yml`. Existing `hosts.yml` tokens keep working.
+- `gor_core::auth::store`: `Token` (redacted `Debug`), `stored_token`, `StoredLogin`, `stored_logins`.
 
-No `Cargo.toml` changes needed — `gix` is already enabled with all
-features required for status:
+## What Remains
 
-```toml
-# Already in Cargo.toml:
-gix = { version = "0.85", default-features = false, features = [
-    "basic", "sha1",
-    "blocking-http-transport-reqwest-rust-tls",
-    "worktree-mutation", "status",
-] }
+### Phase 3c–3d — 7 domains still to convert
+
+| Domain | LOC | Priority | Notes |
+|--------|-----|----------|-------|
+| `gist` | 518 | 3c | Create/list/view/edit/delete |
+| `run` | 636 | 3c | List/view/watch/cancel/rerun/download |
+| `codespace` | 647 | 3c | List/create/delete/ssh/stop |
+| `release` | 1313 | 3d | Create/edit/delete/list/view/upload/download |
+| `repo` | 1317 | 3d | View/list/create/fork/delete/edit/clone/sync/transfer |
+| `issue` | 1332 | 3d | List/view/create/edit/close/reopen/comment/transfer |
+| `pr` | 2236 | 3d | List/view/create/close/reopen/merge/diff/checkout/comment/review/checks/ready/edit |
+
+### Phase 4 — Cleanup & Publishability (not started)
+- Delete dead bin helpers (e.g., old `urlencoding` in label.rs → now in `gor_core::util`)
+- Move shared pagination/field-selection into `gor_core::util`
+- Audit `gor-core` for any remaining `anyhow`/`print_stdout`/`console`/`indicatif` usage
+- Add `gor-core` metadata: `description`, `keywords`, `categories`
+- Verify `cargo doc --no-deps -p gor-core` clean
+
+### Phase 5 — Merge & Release (not started)
+- Merge PR, referencing `closes #2`
+- `release-plz` publishes `gor-core` 0.1.0 + bumped `gor-cli`
+- Update README with consumer example
+
+---
+
+## Conversion Pattern (follow this for remaining domains)
+
+### 1. Core Module (`crates/gor-core/src/<domain>.rs`)
+- Typed `struct` with `#[non_exhaustive]` and `#[serde(flatten)] extra`
+- Options structs (`ListOptions`, `CreateOptions`, etc.) — use owned `String` not `&str`
+- Operation functions returning `Result<T, GorError>` (never `anyhow`, never print)
+- Status→error mapping: `404 → GorError::NotFound`, `422 → GorError::InvalidInput`, other failures → `GorError::InvalidInput(msg)`
+- `#![allow(clippy::missing_errors_doc)]` at module top (to avoid per-function doc burden)
+- `///` doc comments on all structs and fields (required by `#![deny(missing_docs)]`)
+
+### 2. Register in `crates/gor-core/src/lib.rs`
+- Add `pub mod <domain>;` in alphabetical order
+
+### 3. Thin CLI Handler (`crates/gor/src/cmd/<domain>.rs`)
+- Keep `pub fn run(cmd: DomainCommand)` — dispatches to private helpers
+- Helpers: resolve args → call `gor_core::<domain>::*` → render output
+- Import `gor_core::<domain>::{self, TypeName}`
+- Use `Client::new(host).map_err(|e| anyhow::anyhow!("..."))` pattern
+- Keep all `println!`, prompts, and rendering in the CLI handler
+- Keep `#![allow(clippy::print_stdout)]` (allowed for CLI crate)
+- Doc comments on `pub fn run` (required by `#![deny(missing_docs)]`)
+
+### 4. Add `pub mod <domain>;` to `crates/gor/src/cmd/mod.rs`
+
+### 5. Gate
+- `cargo build` must pass
+- `cargo clippy --all-targets` must pass
+- `cargo test` must pass (existing 118 gor + 49 gor-core + doc tests = ~187 tests)
+- Commit: `refactor(<domain>): extract typed ops into gor-core`
+
+---
+
+## Key Constraints & Pitfalls
+
+### Lint rules (deny, will fail CI):
+- **`#![deny(missing_docs)]`** in both crates — every pub item, struct field, and enum variant needs a doc comment
+- **`unwrap_used = "deny"`** — no `.unwrap()` or `.unwrap_err()` ever. Use `?` or pattern matching
+- **`dbg_macro = "deny"`** — no `dbg!()`
+- **`todo = "deny"`** — no `todo!()`
+- **`clippy::use_self`** — in `impl` blocks, use `Self::Variant` not `EnumName::Variant`
+- **`clippy::missing_errors_doc`** — suppress with `#![allow(clippy::missing_errors_doc)]` at module top
+- **`clippy::uninlined_format_args`** — use `format!("{var}")` not `format!("{}", var)`
+- **`clippy::format_push_string`** — use `write!` macro instead of `push_str(&format!(...))`
+- **`clippy::too_many_arguments`** — suppress with `#![allow(clippy::too_many_arguments)]`
+
+### Error handling:
+- Core ops return `Result<T, GorError>` — never `anyhow::Result`
+- `GorError` variants: `Http(reqwest::Error)`, `Auth(String)`, `NotFound(String)`, `RateLimit(String)`, `InvalidInput(String)`, `Io(std::io::Error)`, `Keyring(String)`, `DeviceTimeout(String)`, `DeviceDeclined`
+- CLI handlers return `anyhow::Result<()>` — wrap errors with `map_err(|e| anyhow::anyhow!("..."))`
+
+### `#[non_exhaustive]` structs:
+- Cannot be constructed outside the defining crate
+- Test data must use `serde_json::from_value(json!({...}))` to construct instances
+
+### `extra` field idiom:
+```rust
+/// Any additional fields returned by the API.
+#[serde(flatten)]
+pub extra: serde_json::Map<String, serde_json::Value>,
+```
+- Always include this on typed models to capture unknown API fields
+- Requires a doc comment
+
+### CLI handler spec resolution helper (copy-paste template):
+```rust
+fn resolve_spec(repo: Option<&str>) -> anyhow::Result<gor_core::RepoSplit> {
+    match repo {
+        Some(s) => Ok(parse_repo_spec(s)?),
+        None => detect_remote().ok_or_else(|| {
+            anyhow::anyhow!("could not detect repository; specify OWNER/REPO with --repo")
+        }),
+    }
+}
+
+fn build_client(hostname: Option<&str>) -> anyhow::Result<Client> {
+    let host = hostname.unwrap_or("github.com");
+    Client::new(host).map_err(|e| anyhow::anyhow!("failed to create HTTP client: {e}"))
+}
 ```
 
-1. **Create `src/vcs/mod.rs`** — the new VCS module. No async runtime
-   needed; `gix` is synchronous.
-   ```rust
-   // src/vcs/mod.rs
-   //! Git VCS operations backed by gix (gitoxide).
-   mod repo;
-   mod types;
-   pub use repo::GitRepo;
-   pub use types::{WorkingTreeStatus, FileStatus, ChangeType};
-   ```
+---
 
-2. **Create `src/vcs/types.rs`** — status types (unchanged from earlier
-   plan, these are format-agnostic):
-   ```rust
-   pub struct WorkingTreeStatus {
-       pub branch: Option<String>,
-       pub upstream: Option<String>,
-       pub ahead: u32,
-       pub behind: u32,
-       pub staged: Vec<FileStatus>,
-       pub unstaged: Vec<FileStatus>,
-       pub untracked: Vec<String>,
-       pub conflicted: Vec<String>,
-   }
+## Current File Structure
 
-   pub struct FileStatus {
-       pub path: String,
-       pub status: ChangeType,
-   }
+```
+Cargo.toml                          # Workspace root
+crates/
+  gor-core/
+    Cargo.toml
+    src/
+      lib.rs                        # Exports all core modules
+      client.rs                     # HTTP client (reqwest::blocking)
+      host.rs                       # Host URL derivation
+      config.rs                     # Config management
+      error.rs                      # GorError enum
+      keyring_store.rs              # OS keyring integration
+      repository.rs                 # Repo spec parsing, remote detection
+      auth/                         # OAuth device flow, token verification
+        mod.rs
+        device.rs
+        token.rs
+      cache.rs                      # ✅ Converted
+      keys.rs                       # ✅ Converted
+      label.rs                      # ✅ Converted (template)
+      org.rs                        # ✅ Converted
+      project.rs                    # ✅ Converted
+      search.rs                     # ✅ Converted
+      secret.rs                     # ✅ Converted
+      util.rs                       # urlencode_label_name
+      variable.rs                   # ✅ Converted
+      workflow.rs                   # ✅ Converted
+  gor/
+    Cargo.toml
+    src/
+      lib.rs                        # Gor struct, re-exports cli/cmd/render
+      main.rs                       # Thin entry point
+      cli.rs                        # clap derive structs
+      render.rs                     # print_json, format_date, format_count
+      cmd/
+        mod.rs                      # Dispatches all subcommands
+        alias.rs                    # Bin-only
+        api.rs                      # Bin-only
+        attestation.rs              # Bin-only
+        auth.rs                     # Bin-only
+        browse.rs                   # Bin-only
+        cache.rs                    # ✅ Converted
+        classroom.rs                # Bin-only
+        codespace.rs                # 🔜 Needs conversion
+        completion.rs               # Bin-only
+        config.rs                   # Bin-only
+        copilot.rs                  # Bin-only
+        extension.rs                # Bin-only
+        gist.rs                     # 🔜 Needs conversion
+        issue.rs                    # 🔜 Needs conversion
+        keys.rs                     # ✅ Converted
+        label.rs                    # ✅ Converted
+        org.rs                      # ✅ Converted
+        pr.rs                       # 🔜 Needs conversion
+        project.rs                  # ✅ Converted
+        release.rs                  # 🔜 Needs conversion
+        repo.rs                     # 🔜 Needs conversion
+        ruleset.rs                  # Bin-only
+        run.rs                      # 🔜 Needs conversion
+        search.rs                   # ✅ Converted
+        secret.rs                   # ✅ Converted
+        util.rs                     # truncate helper
+        variable.rs                 # ✅ Converted
+        workflow.rs                 # ✅ Converted
+```
 
-   pub enum ChangeType {
-       Modified, Added, Deleted, TypeChange, Renamed { from: String },
-   }
-   ```
+---
 
-3. **Create `src/vcs/repo.rs`** — the `GitRepo` struct wrapping `gix`:
-   ```rust
-   use gix::{Repository, Status};
+## Quick Build & Test
 
-   pub struct GitRepo {
-       repo: Repository,
-   }
+```bash
+just build          # cargo build
+just test           # cargo test (expect ~187 tests passing)
+just lint           # cargo fmt + clippy
+just ci             # Full CI gate
+```
 
-   impl GitRepo {
-       /// Open or discover a git repository from the given directory.
-       /// Walks up parent directories looking for `.git/`.
-       pub fn open(path: &Path) -> Result<Self, VcsError> {
-           Ok(Self { repo: gix::discover(path).map_err(VcsError::Git)? })
-       }
+---
 
-       /// Get the full working tree status in one pass.
-       pub fn status(&self) -> Result<WorkingTreeStatus, VcsError> {
-           let status = self.repo
-               .status(gix::worktree::Status::default())?;
+## Critical Reminders
 
-           let branch = /* repo.head() -> name */;
-           let upstream = /* branch.upstream() -> remote ref */;
-           let (ahead, behind) = /* graph.ahead_behind() */;
-           let conflicted = /* index entries with stage > 0 */;
-
-           Ok(WorkingTreeStatus {
-               branch,
-               upstream,
-               ahead,
-               behind,
-               staged: status.staged()?.map(/* to FileStatus */).collect(),
-               unstaged: status.unstaged()?.map(/* to FileStatus */).collect(),
-               untracked: status.untracked()?.map(|e| e.path).collect(),
-               conflicted,
-           })
-       }
-   }
-   ```
-
-   - `gix::discover()` walks up directories to find `.git/` — no `.jj/` needed
-   - `repo.status()` is a single, index-based pass — no `snapshot()` overhead
-   - `.gitignore` is evaluated automatically by the dirwalk
-
-4. **Register the module** in `src/lib.rs`:
-   ```rust
-   pub mod vcs;
-   ```
-
-   No feature gate — `gix` is always available, and adding git commands to
-   a GitHub CLI is a feature, not a dependency burden.
-
-### Phase 1: CLI + dispatch
-
-5. **Add `Status` variant** to `Command` enum in `src/cli.rs`:
-   ```rust
-   /// Show working tree status.
-   #[command(name = "status")]
-   Status(StatusCommand),
-   ```
-   Copy the `StatusCommand` struct from `docs/issues/status.md`.
-
-6. **Create `src/cmd/status.rs`** — the command handler:
-   ```rust
-   pub fn run(cmd: StatusCommand) -> anyhow::Result<()> {
-       let repo = vcs::GitRepo::open(&std::env::current_dir()?)?;
-       let status = repo.status()?;
-       output::print_status(&status, &cmd);
-       Ok(())
-   }
-   ```
-
-7. **Wire dispatch** in `src/cmd/mod.rs` — add the match arm:
-   ```rust
-   Command::Status(cmd) => status::run(cmd),
-   ```
-
-### Phase 2: Output formatting
-
-8. **Add status formatting** to `src/output.rs`:
-   - `print_status()` — default format (git-style grouped output)
-   - `print_status_short()` — `--short` format
-   - `print_status_json()` — `--json` format
-
-   Use `insta` snapshot tests for each format variant.
-
-### Phase 3: Testing
-
-9. **Integration tests** in `tests/status_integration.rs`:
-   - Create temp git repos with `gix` at known states
-   - Run `gor status` via `assert_cmd`
-   - Snapshot the output
-
-## Key Design Decisions
-
-- **No feature gate.** Unlike jj-lib (which would need one to avoid
-  pulling in 30+ transitives), `gix` is already compiled. The VCS module
-  should always be available.
-- **`gix::discover()` over `gix::open()`.** Walk up for `.git/` so `gor
-  status` works from any subdirectory, just like `git status`.
-- **Single `gix::status` platform pass.** Use `repo.status(Discard)` to
-  obtain a `Platform`, then consume it via `into_iter()`. The iterator
-  yields `Item::TreeIndex` (staged) and `Item::IndexWorktree` (unstaged +
-  untracked) in one pass. Don't try to reconstruct status with separate
-  API calls.
-- **Index-based, not snapshot-based.** The status platform uses lstat to
-  check file modification times against the index, skipping unchanged
-  files. No full tree walk unless something changed.
-- **Rename detection off by default.** `gix::diff::DetectRenames` is
-  opt-in via `--renames` for performance.
-
-## Risks and Gotchas
-
-- `gix::discover()` respects `$GIT_DIR` and `$GIT_DISCOVERY_ACROSS_FILESYSTEM`.
-  Test edge cases with environment variables.
-- **No `staged()/unstaged()/untracked()` accessors.** gix 0.85's status
-  API is iterator-based. Consume via `Platform::into_iter()` and classify
-  each `Item` by variant.
-- `gix::Status` returns paths relative to the working tree root, not the
-  current directory. Normalize for display (like `git status` does).
-- Stat-caching means `gix` may miss files touched by external tools if
-  mtime isn't updated. Falls back to content comparison.
-- `gix` 0.85 is still pre-1.0. Pin the exact version (already done).
-- Conflicted files come from `gix::Index::entries()` with
-  `stage() != Stage::Unconflicted`, not from the status iterator.
-  Deduplicate via sort + dedup since multiple stages exist per path.
-
-## First Steps for the Agent
-
-1. `cd /home/kwhatcher/projects/gor-jj-integration`
-2. Read the two reference docs above
-3. Start with Phase 0: create the `vcs` module (`mod.rs`, `types.rs`, `repo.rs`)
-4. Run `cargo build` to validate compilation
-5. Move to Phase 1: add the CLI arg + dispatch
-6. Iterate
-
-Refer to the existing command implementations
-(`src/cmd/repo.rs`, `src/cmd/pr.rs`) for patterns around CLI args, error
-handling, and output formatting.
-
-## Contact / Commit Convention
-
-Use conventional commits with scope `vcs` for git VCS work:
-- `feat(vcs): add gix-based GitRepo wrapper`
-- `feat(status): implement gor status command`
-- `test(status): add integration tests for working tree status`
+1. **The `#[allow(clippy::elided_lifetimes_in_paths)]` is a rustc lint, not clippy** — use `#[allow(elided_lifetimes_in_paths)]` without `clippy::` prefix
+2. **After every successful conversion**, commit and push to the `refactor/split-core-library` branch
+3. **All existing tests must continue to pass** — no behavior changes
+4. **The `pr.rs` file (2236 LOC) is the largest and most complex** — may need to be split into submodules (`pr::list`, `pr::view`, `pr::merge`, etc.)
+5. **`release`, `repo`, `issue`, `pr` have `#[cfg(test)]` blocks** — preserve these tests when converting
+6. **The `just` pre-commit hooks run `cargo fmt`, `cargo clippy`, `cargo check`, and `typos`** — ensure all pass before the commit will succeed

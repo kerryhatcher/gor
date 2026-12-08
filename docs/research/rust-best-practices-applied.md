@@ -219,7 +219,7 @@ jobs:
 | CLI parsing | `clap` 4.6 (derive) | Industry standard; v5 not stable yet |
 | HTTP client | `reqwest` 0.12 (blocking, rustls) | No OpenSSL dependency |
 | Git operations | `gix` 0.85 | Pure Rust; no `git` binary needed |
-| Serialization | `serde` + `serde_json` + `serde_yaml_ng` | Standard Rust serialization stack |
+| Serialization | `serde` + `serde_json` + `yaml_serde` | Standard Rust serialization stack |
 | Error handling (lib) | `thiserror` 2 | Explicit error enums with `#[non_exhaustive]` |
 | Error handling (app) | `anyhow` | `.context()` for user-friendly messages |
 | Rich diagnostics | `miette` | Structured errors with source snippets |
