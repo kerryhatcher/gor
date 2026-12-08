@@ -1,18 +1,20 @@
 //! Secure token storage for `gor`.
 //!
-//! Stores OAuth tokens in `~/.config/gor/hosts.yml` (mode 0600).
-//! Tokens are stored per-host, keyed by hostname.
-//!
-//! When the `keyring` feature is enabled, the OS keyring is used
-//! as the primary store with the hosts file as fallback.
-
-#![allow(clippy::missing_const_for_thread_local)]
+//! Tokens are stored per host. Without the `keyring` feature they live in
+//! `~/.config/gor/hosts.yml` (mode 0600). With the `keyring` feature the OS
+//! keyring (service `gor`, account = hostname) is tried first, and
+//! `hosts.yml` is used when the keyring has no entry or is unavailable.
+//! Tokens already present in `hosts.yml` keep working either way.
 
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 use crate::error::GorError;
+
+/// Keyring service name used for every host entry.
+#[cfg(feature = "keyring")]
+const KEYRING_SERVICE: &str = "gor";
 
 /// Per-host token storage.
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
@@ -34,7 +36,7 @@ pub struct HostsFile {
 }
 
 /// Returns the path to the hosts file: `~/.config/gor/hosts.yml`.
-fn hosts_path() -> Result<PathBuf, GorError> {
+pub(crate) fn hosts_path() -> Result<PathBuf, GorError> {
     // Allow test override via a thread-local.
     #[cfg(test)]
     {
@@ -51,7 +53,19 @@ fn hosts_path() -> Result<PathBuf, GorError> {
 
 #[cfg(test)]
 std::thread_local! {
-    static TEST_PATH: std::cell::RefCell<Option<PathBuf>> = std::cell::RefCell::new(None);
+    static TEST_PATH: std::cell::RefCell<Option<PathBuf>> = const { std::cell::RefCell::new(None) };
+}
+
+/// Whether the OS keyring may be touched. Tests redirect storage to a temp
+/// hosts file and must never write to the developer's real keychain.
+#[cfg(all(feature = "keyring", test))]
+fn keyring_allowed() -> bool {
+    TEST_PATH.with(|cell| cell.borrow().is_none())
+}
+
+#[cfg(all(feature = "keyring", not(test)))]
+const fn keyring_allowed() -> bool {
+    true
 }
 
 /// Load the hosts file from disk.
@@ -123,12 +137,39 @@ fn set_restrictive_perms(_path: &std::path::Path) -> Result<(), GorError> {
     Ok(())
 }
 
+/// The OS keyring entry for `host`.
+#[cfg(feature = "keyring")]
+fn keyring_entry(host: &str) -> Result<keyring::Entry, GorError> {
+    keyring::Entry::new(KEYRING_SERVICE, host)
+        .map_err(|e| GorError::Keyring(format!("failed to open keyring entry for {host}: {e}")))
+}
+
 /// Store an OAuth token for the given host.
+///
+/// With the `keyring` feature, the token goes to the OS keyring and any
+/// plaintext copy in `hosts.yml` is removed. If the keyring is unavailable,
+/// the token is written to `hosts.yml` instead.
 ///
 /// # Errors
 ///
 /// Returns [`GorError::Keyring`] if the file cannot be written.
 pub fn set_token(host: &str, token: &str) -> Result<(), GorError> {
+    #[cfg(feature = "keyring")]
+    if keyring_allowed() {
+        let stored = keyring_entry(host).and_then(|entry| {
+            entry
+                .set_password(token)
+                .map_err(|e| GorError::Keyring(format!("failed to store token in keyring: {e}")))
+        });
+        match stored {
+            Ok(()) => {
+                let mut hosts = load_hosts()?;
+                hosts.hosts.entry(host.to_string()).or_default().token = None;
+                return save_hosts(&hosts);
+            }
+            Err(e) => tracing::warn!("OS keyring unavailable, using hosts.yml: {e}"),
+        }
+    }
     let mut hosts = load_hosts()?;
     let entry = hosts.hosts.entry(host.to_string()).or_default();
     entry.token = Some(token.to_string());
@@ -137,22 +178,54 @@ pub fn set_token(host: &str, token: &str) -> Result<(), GorError> {
 
 /// Retrieve an OAuth token for the given host.
 ///
+/// With the `keyring` feature, the OS keyring is checked first. Falls back to
+/// `hosts.yml` when the keyring has no entry or cannot be read.
+///
 /// Returns `Ok(None)` if no token is stored for this host.
 ///
 /// # Errors
 ///
 /// Returns [`GorError::Keyring`] if the file cannot be read.
 pub fn get_token(host: &str) -> Result<Option<String>, GorError> {
+    #[cfg(feature = "keyring")]
+    {
+        if keyring_allowed() {
+            if let Ok(entry) = keyring_entry(host) {
+                match entry.get_password() {
+                    Ok(token) => return Ok(Some(token)),
+                    Err(keyring::Error::NoEntry) => {}
+                    Err(e) => {
+                        tracing::debug!("keyring read for {host} failed, trying hosts.yml: {e}");
+                    }
+                }
+            }
+        }
+    }
     let hosts = load_hosts()?;
     Ok(hosts.hosts.get(host).and_then(|entry| entry.token.clone()))
 }
 
 /// Delete an OAuth token for the given host.
 ///
+/// Removes the keyring entry (when the `keyring` feature is enabled) and the
+/// token and user recorded in `hosts.yml`.
+///
 /// # Errors
 ///
 /// Returns [`GorError::Keyring`] if the file cannot be written.
 pub fn delete_token(host: &str) -> Result<(), GorError> {
+    #[cfg(feature = "keyring")]
+    {
+        if keyring_allowed() {
+            if let Ok(entry) = keyring_entry(host) {
+                if let Err(e) = entry.delete_credential() {
+                    if !matches!(e, keyring::Error::NoEntry) {
+                        tracing::debug!("could not delete keyring entry for {host}: {e}");
+                    }
+                }
+            }
+        }
+    }
     let mut hosts = load_hosts()?;
     if let Some(entry) = hosts.hosts.get_mut(host) {
         entry.token = None;
@@ -183,13 +256,33 @@ pub fn get_user(host: &str) -> Result<Option<String>, GorError> {
     Ok(hosts.hosts.get(host).and_then(|entry| entry.user.clone()))
 }
 
+/// A host name paired with its stored user login.
+pub(crate) type KnownHost = (String, Option<String>);
+
+/// Every host recorded in `hosts.yml`, with its stored user login.
+///
+/// Token values are never returned. Use [`get_token`] to check whether a host
+/// has one.
+///
+/// # Errors
+///
+/// Returns [`GorError::Keyring`] if the file cannot be read.
+pub(crate) fn known_hosts() -> Result<Vec<KnownHost>, GorError> {
+    let hosts = load_hosts()?;
+    Ok(hosts
+        .hosts
+        .into_iter()
+        .map(|(name, entry)| (name, entry.user))
+        .collect())
+}
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
-mod tests {
-    use super::*;
+pub(crate) mod test_support {
+    use std::path::PathBuf;
 
-    /// Helper to run a test with an isolated hosts file.
-    fn with_temp_hosts<F: FnOnce()>(f: F) {
+    /// Run `f` with storage redirected to a fresh, empty hosts file.
+    pub fn with_temp_hosts<F: FnOnce()>(f: F) {
         use std::sync::atomic::{AtomicU32, Ordering};
         static COUNTER: AtomicU32 = AtomicU32::new(0);
         let id = COUNTER.fetch_add(1, Ordering::SeqCst);
@@ -197,15 +290,25 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("hosts.yml");
         let _ = std::fs::remove_file(&path);
-        TEST_PATH.with(|cell| {
-            *cell.borrow_mut() = Some(path);
-        });
+        set_path(Some(path));
         f();
-        TEST_PATH.with(|cell| {
-            *cell.borrow_mut() = None;
-        });
+        set_path(None);
         let _ = std::fs::remove_dir_all(&dir);
     }
+
+    /// Point storage at `path`, or back at the real location with `None`.
+    pub fn set_path(path: Option<PathBuf>) {
+        super::TEST_PATH.with(|cell| {
+            *cell.borrow_mut() = path;
+        });
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::test_support::with_temp_hosts;
+    use super::*;
 
     #[test]
     fn get_token_no_entry_returns_none() {
@@ -244,6 +347,22 @@ mod tests {
             set_user(host, "testuser").unwrap();
             let user = get_user(host).unwrap();
             assert_eq!(user, Some("testuser".to_string()));
+        });
+    }
+
+    #[test]
+    fn known_hosts_lists_recorded_hosts_without_tokens() {
+        with_temp_hosts(|| {
+            set_token("gor-test-known.invalid", "secret-value").unwrap();
+            set_user("gor-test-known.invalid", "octo").unwrap();
+            let hosts = known_hosts().unwrap();
+            assert_eq!(
+                hosts,
+                vec![(
+                    "gor-test-known.invalid".to_string(),
+                    Some("octo".to_string())
+                )]
+            );
         });
     }
 }
