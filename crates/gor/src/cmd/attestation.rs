@@ -91,13 +91,13 @@ fn verify(
 
     println!("Verifying attestation for: {file}");
 
-    if let Some(atts) = attestations.get("attestations") {
-        if let Some(arr) = atts.as_array() {
-            if arr.is_empty() {
-                anyhow::bail!("no attestations found for {}/{}", spec.owner, spec.repo);
-            }
-            println!("  Found {} attestation(s).", arr.len());
+    if let Some(atts) = attestations.get("attestations")
+        && let Some(arr) = atts.as_array()
+    {
+        if arr.is_empty() {
+            anyhow::bail!("no attestations found for {}/{}", spec.owner, spec.repo);
         }
+        println!("  Found {} attestation(s).", arr.len());
     }
 
     let owner_str = owner.unwrap_or(&spec.owner);

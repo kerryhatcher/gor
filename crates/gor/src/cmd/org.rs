@@ -66,11 +66,9 @@ fn view(
     let client = build_client(hostname)?;
     let org_data = org::view(&client, org_name)?;
 
-    if web {
-        if let Some(url) = org_data["html_url"].as_str() {
-            crate::cmd::browse::open_in_browser(url);
-            return Ok(());
-        }
+    if web && let Some(url) = org_data["html_url"].as_str() {
+        crate::cmd::browse::open_in_browser(url);
+        return Ok(());
     }
 
     if let Some(fields) = json {

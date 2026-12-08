@@ -199,11 +199,9 @@ fn view(
 
     let run_data: serde_json::Value = response.json().context("failed to parse response")?;
 
-    if web {
-        if let Some(url) = run_data["html_url"].as_str() {
-            println!("Open {url} in your browser");
-            return Ok(());
-        }
+    if web && let Some(url) = run_data["html_url"].as_str() {
+        println!("Open {url} in your browser");
+        return Ok(());
     }
 
     // Fetch jobs
@@ -232,12 +230,11 @@ fn view(
             spec.owner, spec.repo
         );
         let log_response = client.get(&log_path);
-        if let Ok(resp) = log_response {
-            if resp.status().is_success() {
-                if let Ok(body) = resp.text() {
-                    print!("{body}");
-                }
-            }
+        if let Ok(resp) = log_response
+            && resp.status().is_success()
+            && let Ok(body) = resp.text()
+        {
+            print!("{body}");
         }
         return Ok(());
     }
@@ -255,12 +252,11 @@ fn view(
                     spec.owner, spec.repo
                 );
                 let log_response = client.get(&log_path);
-                if let Ok(resp) = log_response {
-                    if resp.status().is_success() {
-                        if let Ok(body) = resp.text() {
-                            print!("{body}");
-                        }
-                    }
+                if let Ok(resp) = log_response
+                    && resp.status().is_success()
+                    && let Ok(body) = resp.text()
+                {
+                    print!("{body}");
                 }
                 println!();
             }
@@ -544,25 +540,24 @@ fn watch(
 
         // Fetch jobs
         let jobs_path = format!("/repos/{}/{}/actions/runs/{id}/jobs", spec.owner, spec.repo);
-        if let Ok(jobs_resp) = client.get(&jobs_path) {
-            if let Ok(jobs_data) = jobs_resp.json::<serde_json::Value>() {
-                if let Some(jobs) = jobs_data["jobs"].as_array() {
-                    for job in jobs {
-                        let job_id = job["id"].as_u64().unwrap_or(0);
-                        let job_name = job["name"].as_str().unwrap_or("");
-                        let job_status = job["status"].as_str().unwrap_or("");
-                        let job_conclusion = job["conclusion"].as_str().unwrap_or("");
-                        let state_str = format!("{job_status}/{job_conclusion}");
+        if let Ok(jobs_resp) = client.get(&jobs_path)
+            && let Ok(jobs_data) = jobs_resp.json::<serde_json::Value>()
+            && let Some(jobs) = jobs_data["jobs"].as_array()
+        {
+            for job in jobs {
+                let job_id = job["id"].as_u64().unwrap_or(0);
+                let job_name = job["name"].as_str().unwrap_or("");
+                let job_status = job["status"].as_str().unwrap_or("");
+                let job_conclusion = job["conclusion"].as_str().unwrap_or("");
+                let state_str = format!("{job_status}/{job_conclusion}");
 
-                        let prev = prev_job_states.iter().find(|(jid, _)| *jid == job_id);
-                        let changed = prev.is_none_or(|(_, s)| s != &state_str);
+                let prev = prev_job_states.iter().find(|(jid, _)| *jid == job_id);
+                let changed = prev.is_none_or(|(_, s)| s != &state_str);
 
-                        if changed {
-                            println!("  {job_name}: {job_status} ({job_conclusion})");
-                            prev_job_states.retain(|(jid, _)| *jid != job_id);
-                            prev_job_states.push((job_id, state_str));
-                        }
-                    }
+                if changed {
+                    println!("  {job_name}: {job_status} ({job_conclusion})");
+                    prev_job_states.retain(|(jid, _)| *jid != job_id);
+                    prev_job_states.push((job_id, state_str));
                 }
             }
         }

@@ -89,10 +89,10 @@ pub fn list(client: &Client, spec: &RepoSplit, opts: &ListOptions) -> Result<Vec
     if status == reqwest::StatusCode::NOT_FOUND {
         return Err(GorError::NotFound(format!("repository '{spec}' not found")));
     }
-    if !status.is_success() {
-        if let Err(e) = response.error_for_status_ref() {
-            return Err(GorError::Http(e));
-        }
+    if !status.is_success()
+        && let Err(e) = response.error_for_status_ref()
+    {
+        return Err(GorError::Http(e));
     }
 
     let mut labels: Vec<Label> = response.json().map_err(GorError::Http)?;
@@ -245,10 +245,10 @@ pub fn delete(client: &Client, spec: &RepoSplit, name: &str) -> Result<(), GorEr
             "label '{name}' not found in '{spec}'"
         )));
     }
-    if !status.is_success() {
-        if let Err(e) = response.error_for_status_ref() {
-            return Err(GorError::Http(e));
-        }
+    if !status.is_success()
+        && let Err(e) = response.error_for_status_ref()
+    {
+        return Err(GorError::Http(e));
     }
 
     Ok(())
@@ -281,10 +281,10 @@ pub fn clone_from(
             "source repository '{source}' not found"
         )));
     }
-    if !status.is_success() {
-        if let Err(e) = resp.error_for_status_ref() {
-            return Err(GorError::Http(e));
-        }
+    if !status.is_success()
+        && let Err(e) = resp.error_for_status_ref()
+    {
+        return Err(GorError::Http(e));
     }
     let source_labels: Vec<Label> = resp.json().map_err(GorError::Http)?;
 

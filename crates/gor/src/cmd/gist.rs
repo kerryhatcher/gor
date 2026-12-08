@@ -242,11 +242,9 @@ fn view(
     let gist: serde_json::Value = response.json().context("failed to parse gist response")?;
 
     // --web / -w: open in browser
-    if web {
-        if let Some(url) = gist["html_url"].as_str() {
-            open_in_browser(url);
-            return Ok(());
-        }
+    if web && let Some(url) = gist["html_url"].as_str() {
+        open_in_browser(url);
+        return Ok(());
     }
 
     // --raw: output raw content of a specific file

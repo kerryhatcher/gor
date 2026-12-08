@@ -395,10 +395,10 @@ fn collect_paginated(
             .text()
             .context("failed to read paginated response body")?;
 
-        if let Ok(page_json) = serde_json::from_str::<serde_json::Value>(&body_text) {
-            if let Some(arr) = page_json.as_array() {
-                all_items.extend(arr.iter().cloned());
-            }
+        if let Ok(page_json) = serde_json::from_str::<serde_json::Value>(&body_text)
+            && let Some(arr) = page_json.as_array()
+        {
+            all_items.extend(arr.iter().cloned());
         }
 
         next_url = parse_next_link(&response_headers);
@@ -416,10 +416,10 @@ fn parse_next_link(headers: &reqwest::header::HeaderMap) -> Option<String> {
         let part = part.trim();
         if part.contains("rel=\"next\"") || part.contains("rel=next") {
             // Extract the URL from <...>
-            if let Some(start) = part.find('<') {
-                if let Some(end) = part.find('>') {
-                    return Some(part[start + 1..end].to_string());
-                }
+            if let Some(start) = part.find('<')
+                && let Some(end) = part.find('>')
+            {
+                return Some(part[start + 1..end].to_string());
             }
         }
     }
@@ -514,11 +514,11 @@ fn print_output(
 /// Print the response body, attempting to pretty-print JSON.
 fn print_body(body: &str) {
     // Try to pretty-print JSON
-    if let Ok(json) = serde_json::from_str::<serde_json::Value>(body) {
-        if let Ok(pretty) = serde_json::to_string_pretty(&json) {
-            println!("{pretty}");
-            return;
-        }
+    if let Ok(json) = serde_json::from_str::<serde_json::Value>(body)
+        && let Ok(pretty) = serde_json::to_string_pretty(&json)
+    {
+        println!("{pretty}");
+        return;
     }
     // Fall back to raw output
     println!("{body}");

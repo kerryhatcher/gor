@@ -956,22 +956,22 @@ fn pr_merge(
         let pr_response = client
             .get(&pr_path)
             .context("failed to fetch pull request details")?;
-        if let Ok(pr_data) = pr_response.json::<serde_json::Value>() {
-            if let (Some(ref_name), Some(repo_name)) = (
+        if let Ok(pr_data) = pr_response.json::<serde_json::Value>()
+            && let (Some(ref_name), Some(repo_name)) = (
                 pr_data["head"]["ref"].as_str(),
                 pr_data["head"]["repo"]["full_name"].as_str(),
-            ) {
-                // Only delete if the head branch is in the same repo
-                if repo_name == spec.to_string() {
-                    let delete_path = format!(
-                        "/repos/{}/{}/git/refs/heads/{ref_name}",
-                        spec.owner, spec.repo
-                    );
-                    if let Err(e) = client.request("DELETE", &delete_path, &[], None) {
-                        eprintln!("Warning: failed to delete head branch '{ref_name}': {e}");
-                    } else {
-                        println!("Deleted head branch '{ref_name}'");
-                    }
+            )
+        {
+            // Only delete if the head branch is in the same repo
+            if repo_name == spec.to_string() {
+                let delete_path = format!(
+                    "/repos/{}/{}/git/refs/heads/{ref_name}",
+                    spec.owner, spec.repo
+                );
+                if let Err(e) = client.request("DELETE", &delete_path, &[], None) {
+                    eprintln!("Warning: failed to delete head branch '{ref_name}': {e}");
+                } else {
+                    println!("Deleted head branch '{ref_name}'");
                 }
             }
         }
@@ -1055,21 +1055,19 @@ fn pr_checkout(
         // Check if the remote already exists
         let remote_exists = local_repo.find_remote(fork_owner).is_ok();
 
-        if !remote_exists {
-            if let Some(clone_url) = head_clone_url {
-                eprintln!("Adding remote '{fork_owner}' -> {clone_url}");
-                let config_path = local_repo.git_dir().join("config");
-                let mut file = std::fs::OpenOptions::new()
-                    .append(true)
-                    .open(&config_path)
-                    .context("failed to open git config")?;
-                let url_escaped = clone_url.replace('"', "\\\"");
-                writeln!(
+        if !remote_exists && let Some(clone_url) = head_clone_url {
+            eprintln!("Adding remote '{fork_owner}' -> {clone_url}");
+            let config_path = local_repo.git_dir().join("config");
+            let mut file = std::fs::OpenOptions::new()
+                .append(true)
+                .open(&config_path)
+                .context("failed to open git config")?;
+            let url_escaped = clone_url.replace('"', "\\\"");
+            writeln!(
                     file,
                     "[remote \"{fork_owner}\"]\n\turl = {url_escaped}\n\tfetch = +refs/heads/*:refs/remotes/{fork_owner}/*"
                 )
                 .context("failed to write remote config")?;
-            }
         }
 
         fork_owner.to_string()

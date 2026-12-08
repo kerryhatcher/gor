@@ -107,12 +107,11 @@ pub fn get<'a>(
     key: &str,
     host: Option<&str>,
 ) -> Option<&'a serde_yaml_ng::Value> {
-    if let Some(h) = host {
-        if let Some(host_config) = config.hosts.get(h) {
-            if let Some(value) = host_config.get(key) {
-                return Some(value);
-            }
-        }
+    if let Some(h) = host
+        && let Some(host_config) = config.hosts.get(h)
+        && let Some(value) = host_config.get(key)
+    {
+        return Some(value);
     }
     config.global.get(key)
 }

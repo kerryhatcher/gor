@@ -189,14 +189,14 @@ pub fn set_token(host: &str, token: &str) -> Result<(), GorError> {
 pub fn get_token(host: &str) -> Result<Option<String>, GorError> {
     #[cfg(feature = "keyring")]
     {
-        if keyring_allowed() {
-            if let Ok(entry) = keyring_entry(host) {
-                match entry.get_password() {
-                    Ok(token) => return Ok(Some(token)),
-                    Err(keyring::Error::NoEntry) => {}
-                    Err(e) => {
-                        tracing::debug!("keyring read for {host} failed, trying hosts.yml: {e}");
-                    }
+        if keyring_allowed()
+            && let Ok(entry) = keyring_entry(host)
+        {
+            match entry.get_password() {
+                Ok(token) => return Ok(Some(token)),
+                Err(keyring::Error::NoEntry) => {}
+                Err(e) => {
+                    tracing::debug!("keyring read for {host} failed, trying hosts.yml: {e}");
                 }
             }
         }
@@ -216,14 +216,12 @@ pub fn get_token(host: &str) -> Result<Option<String>, GorError> {
 pub fn delete_token(host: &str) -> Result<(), GorError> {
     #[cfg(feature = "keyring")]
     {
-        if keyring_allowed() {
-            if let Ok(entry) = keyring_entry(host) {
-                if let Err(e) = entry.delete_credential() {
-                    if !matches!(e, keyring::Error::NoEntry) {
-                        tracing::debug!("could not delete keyring entry for {host}: {e}");
-                    }
-                }
-            }
+        if keyring_allowed()
+            && let Ok(entry) = keyring_entry(host)
+            && let Err(e) = entry.delete_credential()
+            && !matches!(e, keyring::Error::NoEntry)
+        {
+            tracing::debug!("could not delete keyring entry for {host}: {e}");
         }
     }
     let mut hosts = load_hosts()?;

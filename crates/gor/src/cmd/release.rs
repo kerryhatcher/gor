@@ -423,16 +423,15 @@ fn resolve_release(
 ) -> anyhow::Result<(u64, String)> {
     // Try by tag first
     let tag_path = format!("/repos/{owner}/{repo}/releases/tags/{release}");
-    if let Ok(resp) = client.get(&tag_path) {
-        if resp.status().is_success() {
-            let data: serde_json::Value =
-                resp.json().context("failed to parse release response")?;
-            let id = data["id"]
-                .as_u64()
-                .context("release response missing 'id' field")?;
-            let tag = data["tag_name"].as_str().unwrap_or(release).to_string();
-            return Ok((id, tag));
-        }
+    if let Ok(resp) = client.get(&tag_path)
+        && resp.status().is_success()
+    {
+        let data: serde_json::Value = resp.json().context("failed to parse release response")?;
+        let id = data["id"]
+            .as_u64()
+            .context("release response missing 'id' field")?;
+        let tag = data["tag_name"].as_str().unwrap_or(release).to_string();
+        return Ok((id, tag));
     }
 
     // Try by numeric ID
@@ -1059,30 +1058,30 @@ fn print_release_view(release: &serde_json::Value) {
 
     // Assets
     let assets = release["assets"].as_array();
-    if let Some(assets) = assets {
-        if !assets.is_empty() {
-            println!();
-            println!("Assets:");
-            let name_width = 40;
-            let size_width = 12;
-            let dl_width = 12;
+    if let Some(assets) = assets
+        && !assets.is_empty()
+    {
+        println!();
+        println!("Assets:");
+        let name_width = 40;
+        let size_width = 12;
+        let dl_width = 12;
+        println!(
+            "  {:<name_width$}  {:>size_width$}  {:>dl_width$}",
+            "NAME", "SIZE", "DOWNLOADS"
+        );
+        for asset in assets {
+            let asset_name = asset["name"].as_str().unwrap_or("—");
+            let size = asset["size"]
+                .as_u64()
+                .map_or_else(|| "—".to_string(), format_size);
+            let downloads = asset["download_count"]
+                .as_u64()
+                .map_or_else(|| "—".to_string(), |d| d.to_string());
+            let name_truncated = crate::cmd::util::truncate(asset_name, name_width);
             println!(
-                "  {:<name_width$}  {:>size_width$}  {:>dl_width$}",
-                "NAME", "SIZE", "DOWNLOADS"
+                "  {name_truncated:<name_width$}  {size:>size_width$}  {downloads:>dl_width$}"
             );
-            for asset in assets {
-                let asset_name = asset["name"].as_str().unwrap_or("—");
-                let size = asset["size"]
-                    .as_u64()
-                    .map_or_else(|| "—".to_string(), format_size);
-                let downloads = asset["download_count"]
-                    .as_u64()
-                    .map_or_else(|| "—".to_string(), |d| d.to_string());
-                let name_truncated = crate::cmd::util::truncate(asset_name, name_width);
-                println!(
-                    "  {name_truncated:<name_width$}  {size:>size_width$}  {downloads:>dl_width$}"
-                );
-            }
         }
     }
 }
